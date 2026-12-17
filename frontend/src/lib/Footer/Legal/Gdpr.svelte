@@ -23,7 +23,6 @@
 
         <div class="rights-grid">
           <div class="right-card">
-            <div class="right-icon">📋</div>
             <h3>Right to Access</h3>
             <p>
               You can request a copy of all personal data we hold about you.
@@ -32,7 +31,6 @@
           </div>
 
           <div class="right-card">
-            <div class="right-icon">✏️</div>
             <h3>Right to Rectification</h3>
             <p>
               You can correct any inaccurate personal data. Update your account
@@ -41,7 +39,6 @@
           </div>
 
           <div class="right-card">
-            <div class="right-icon">🗑️</div>
             <h3>Right to Erasure</h3>
             <p>
               You can delete your account and all associated data at any time.
@@ -50,7 +47,6 @@
           </div>
 
           <div class="right-card">
-            <div class="right-icon">⛔</div>
             <h3>Right to Restriction</h3>
             <p>
               You can restrict processing of your data. Contact us to limit how
@@ -59,7 +55,6 @@
           </div>
 
           <div class="right-card">
-            <div class="right-icon">📤</div>
             <h3>Right to Portability</h3>
             <p>
               Export your data in a standard format anytime. Download all your
@@ -68,7 +63,6 @@
           </div>
 
           <div class="right-card">
-            <div class="right-icon">🚫</div>
             <h3>Right to Object</h3>
             <p>
               You can object to certain types of processing. We only process
@@ -225,10 +219,8 @@
     font-size: 2.5rem;
     font-weight: bold;
     margin-bottom: 1rem;
-    background: linear-gradient(135deg, var(--accent), var(--accent-hover));
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
+    color: var(--text-primary);
+    letter-spacing: -0.03em;
   }
 
   .page-subtitle {
@@ -325,11 +317,6 @@
   .right-card:hover {
     border-color: var(--accent);
     transform: translateY(-2px);
-  }
-
-  .right-icon {
-    font-size: 2.5rem;
-    margin-bottom: 1rem;
   }
 
   .right-card h3 {

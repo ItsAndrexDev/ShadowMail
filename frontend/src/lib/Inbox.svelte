@@ -6,6 +6,7 @@
     currentEmail,
     isPreviewActive,
     slots,
+    addressAliases,
   } from "../stores/page";
 
   $: selectedAddress = $currentAddress;
@@ -101,8 +102,11 @@
   <div class="inbox-header">
     <div>
       <h3 id="selectedEmailAddress">
-        {selectedAddress.email ?? "No Email selected📫"}
+        {$addressAliases[selectedAddress.email] || selectedAddress.email || "No address selected"}
       </h3>
+      {#if $addressAliases[selectedAddress.email]}
+        <div class="selected-address">{selectedAddress.email}</div>
+      {/if}
       <div class="email-time">Each email will self-delete in 10 days.</div>
     </div>
     <div style="display: flex; gap: 1rem; align-items: center;">
@@ -125,33 +129,7 @@
           on:click|stopPropagation={() => deleteEmail(email.id)}
           title="Delete email"
         >
-          <svg
-            width="26"
-            height="26"
-            viewBox="0 0 32 32"
-            enable-background="new 0 0 32 32"
-            version="1.1"
-            xml:space="preserve"
-            xmlns="http://www.w3.org/2000/svg"
-            xmlns:xlink="http://www.w3.org/1999/xlink"
-          >
-            <path
-              d="M28,5h-5V4c0-1.7-1.3-3-3-3h-4h-4c-1.7,0-3,1.3-3,3v1H4C3.5,5,3,5.5,3,6s0.5,1,1,1h1v19c0,2.8,2.2,5,5,5h6   h6c2.8,0,5-2.2,5-5V7h1c0.5,0,1-0.5,1-1S28.5,5,28,5z"
-              fill="#ef4444"
-            />
-            <path
-              d="M12,11.1c-0.5,0-1,0.5-1,1v12c0,0.6,0.5,1,1,1s1-0.4,1-1v-12C13,11.6,12.5,11.1,12,11.1z"
-              fill="#1a1a1a"
-            />
-            <path
-              d="M20,11.1c-0.5,0-1,0.5-1,1v12c0,0.6,0.5,1,1,1s1-0.4,1-1v-12C21,11.6,20.5,11.1,20,11.1z"
-              fill="#1a1a1a"
-            />
-            <path
-              d="M28,5h-5V4c0-1.7-1.3-3-3-3h-4h-4c-1.7,0-3,1.3-3,3v1H4C3.5,5,3,5.5,3,6s0.5,1,1,1h12h12c0.5,0,1-0.5,1-1    S28.5,5,28,5z"
-              fill="#1a1a1a"
-            />
-          </svg>
+          Delete
         </button>
       </div>
     {/each}
@@ -160,7 +138,8 @@
       <div
         style="padding: 3rem; text-align: center; color: var(--text-secondary);"
       >
-        📫 Send an email! Don't be scared!
+        <div class="empty-title">Your inbox is empty</div>
+        <div>New messages will appear here.</div>
       </div>
     {/if}
   </div>
@@ -233,4 +212,8 @@
     color: var(--text-secondary);
     font-size: 0.85rem;
   }
+  .selected-address { color: var(--text-secondary); font: 0.8rem monospace; margin-top: 0.25rem; }
+  .empty-title { color: var(--text-primary); font-weight: 600; margin-bottom: 0.35rem; }
+  .delete-btn { color: var(--text-secondary); border: 1px solid var(--border); border-radius: 6px; background: transparent; padding: 0.45rem 0.65rem; font-size: 0.78rem; cursor: pointer; }
+  .delete-btn:hover { color: #fca5a5; border-color: #7f343a; }
 </style>

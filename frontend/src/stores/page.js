@@ -4,6 +4,23 @@ export const page = writable("home");
 export const API = "/api";
 export let currentAddress = writable({ emails: [], email: "", });
 export let slots = writable([]);
+function readAddressAliases() {
+  try {
+    return JSON.parse(localStorage.getItem("shadowmail-address-aliases") || "{}");
+  } catch {
+    return {};
+  }
+}
+export const addressAliases = writable(readAddressAliases());
+export function setAddressAlias(address, alias) {
+  addressAliases.update((aliases) => {
+    const updated = { ...aliases };
+    if (alias.trim()) updated[address] = alias.trim();
+    else delete updated[address];
+    localStorage.setItem("shadowmail-address-aliases", JSON.stringify(updated));
+    return updated;
+  });
+}
 export let currentEmail = writable({id: 0, address_id: 0, sender: "", subject: "",body: "", created_at: ""});
 export let isPreviewActive = writable(false);
 export function showPage(toShow) {
