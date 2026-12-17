@@ -6,7 +6,6 @@
     currentEmail,
     isPreviewActive,
     slots,
-    addressAliases,
   } from "../stores/page";
 
   $: selectedAddress = $currentAddress;
@@ -102,9 +101,9 @@
   <div class="inbox-header">
     <div>
       <h3 id="selectedEmailAddress">
-        {$addressAliases[selectedAddress.email] || selectedAddress.email || "No address selected"}
+        {selectedAddress.alias || selectedAddress.email || "No address selected"}
       </h3>
-      {#if $addressAliases[selectedAddress.email]}
+      {#if selectedAddress.alias}
         <div class="selected-address">{selectedAddress.email}</div>
       {/if}
       <div class="email-time">Each email will self-delete in 10 days.</div>

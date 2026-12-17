@@ -11,7 +11,7 @@
   import Home from "./lib/Home.svelte";
   import Login from "./lib/Login.svelte";
   import Register from "./lib/Register.svelte";
-  import { page, showPage, API } from "./stores/page";
+  import { page, showPage, API, currentUser } from "./stores/page";
 
   (async() => {
     const res = await fetch(API + "/session", {
@@ -22,8 +22,16 @@
       body: JSON.stringify({}),
       credentials: "include", // ✅ important
     });
-    if(res.ok) showPage('account')
+    if(res.ok) { const user = await res.json(); currentUser.set(user.username); showPage('account'); }
   })()
+
+  let profileOpen = false;
+  async function logout() {
+    await fetch(API + "/logout", { method: "POST", credentials: "include" });
+    currentUser.set("");
+    showPage("home");
+    profileOpen = false;
+  }
 </script>
 
 <main>
@@ -38,14 +46,19 @@
         />
         <div class="logo" on:click={() => showPage("home")}>ShadowMail</div>
       </div>
-      <div class="nav-buttons" id="navButtons">
+      {#if $currentUser}
+      <div class="profile-wrap">
+        <button class="profile-button" on:click={() => profileOpen = !profileOpen}>{$currentUser}</button>
+        {#if profileOpen}<div class="profile-menu"><button on:click={logout}>Log out</button></div>{/if}
+      </div>
+      {:else}<div class="nav-buttons" id="navButtons">
         <button class="btn btn-secondary" on:click={() => showPage("login")}
           >Log In</button
         >
         <button class="btn btn-primary" on:click={() => showPage("register")}
           >Get Started</button
         >
-      </div>
+      </div>{/if}
     </div>
   </nav>
 

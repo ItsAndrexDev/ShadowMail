@@ -6,7 +6,6 @@
         showPopup,
         currentAddress,
         slots,
-        addressAliases,
     } from "../stores/page";
 
     $: selectedEmail = $currentEmail;
@@ -126,8 +125,8 @@
                             <div>
                                 <strong>To:</strong>
                                 {selectedAddress.email || String(selectedEmail.address_id) + "@shadowmail.win"}
-                                {#if $addressAliases[selectedAddress.email]}
-                                    <span class="recipient-alias">({$addressAliases[selectedAddress.email]})</span>
+                                {#if selectedAddress.alias}
+                                    <span class="recipient-alias">({selectedAddress.alias})</span>
                                 {/if}
                             </div>
                             <div>

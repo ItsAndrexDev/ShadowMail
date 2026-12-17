@@ -1,21 +1,26 @@
 <script>
   // @ts-nocheck
-  import { showPopup, API, currentAddress, slots, addressAliases, setAddressAlias } from "../stores/page";
+  import { showPopup, API, currentAddress, slots } from "../stores/page";
   import EmailPreview from "./EmailPreview.svelte";
   import Inbox from "./Inbox.svelte";
   import { onMount, onDestroy } from 'svelte';
   // reactive store subscriptions
   $: selectedAddress = $currentAddress;
+  let settingsAddress = "";
   let editingAddress = "";
   let aliasDraft = "";
+  const bannerColors = ["#5478a8", "#527a66", "#a85b5b", "#8b6ca8", "#a87a45", "#438b91", "#b05280", "#6574b8", "#738344", "#b05f3e", "#4773a0", "#9b4f4f", "#5c8d78", "#8067a8", "#a18a3d", "#557d8b"];
 
   function editAlias(slot) {
     editingAddress = slot.email;
-    aliasDraft = $addressAliases[slot.email] || "";
+    aliasDraft = slot.alias || "";
   }
 
-  function saveAlias(address) {
-    setAddressAlias(address, aliasDraft);
+  async function saveSettings(slot, alias = slot.alias || "", color = slot.banner_color || bannerColors[0]) {
+    const res = await fetch(API + "/address-settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: slot.id, alias, banner_color: color }), credentials: "include" });
+    if (!res.ok) return showPopup("Could not save address settings.");
+    slots.update((all) => all.map((item) => item.id === slot.id ? { ...item, alias: alias.trim(), banner_color: color } : item));
+    if ($currentAddress.id === slot.id) currentAddress.set({ ...$currentAddress, alias: alias.trim(), banner_color: color });
     editingAddress = "";
   }
 
@@ -70,11 +75,13 @@
 
       // Update existing slot or create new one
       if (currentSlotsMap.has(address.id)) {
-        currentSlotsMap.get(address.id).emails = emails;
+        Object.assign(currentSlotsMap.get(address.id), { emails, alias: address.alias || "", banner_color: address.banner_color || bannerColors[0] });
       } else {
         currentSlotsMap.set(address.id, {
           id: address.id,
           email: address.address,
+          alias: address.alias || "",
+          banner_color: address.banner_color || bannerColors[0],
           emails,
         });
       }
@@ -192,6 +199,7 @@
               class="email-slot {slot.email === selectedAddress.email
                 ? 'active'
                 : ''}"
+              style="--slot-color: {slot.banner_color || bannerColors[0]}"
               on:click={() => currentAddress.set(slot)}
             >
               <div class="email-slot-header">
@@ -202,33 +210,25 @@
                       <input bind:value={aliasDraft} maxlength="40" placeholder="Name this address" on:keydown={(event) => event.key === 'Enter' && saveAlias(slot.email)} />
                     </label>
                   {:else}
-                    {#if $addressAliases[slot.email]}
-                      <div class="email-slot-alias">{$addressAliases[slot.email]}</div>
+                    {#if slot.alias}
+                      <div class="email-slot-alias">{slot.alias}</div>
                     {/if}
                     <div class="email-slot-address">{slot.email}</div>
                   {/if}
                 </div>
-                <div class="email-slot-actions">
-                  <button
-                    on:click|stopPropagation={() => copyAddress(slot.email)}
-                    class="slot-action-btn"
-                    title="Copy email">Copy</button
-                  >
-                  <button
-                    on:click|stopPropagation={() => editingAddress === slot.email ? saveAlias(slot.email) : editAlias(slot)}
-                    class="slot-action-btn"
-                    title="Set or edit address name">{editingAddress === slot.email ? "Save" : "Rename"}</button
-                  >
-                  {#if editingAddress === slot.email}
-                    <button on:click|stopPropagation={() => editingAddress = ""} class="slot-action-btn">Cancel</button>
-                  {/if}
-                  <button
-                    on:click|stopPropagation={() => deleteEmailSlot(slot.email)}
-                    class="slot-action-btn danger-action"
-                    title="Delete address">Delete</button
-                  >
-                </div>
+                <button class="settings-trigger" aria-label="Address settings" title="Address settings" on:click|stopPropagation={() => settingsAddress = settingsAddress === slot.email ? "" : slot.email}>⚙</button>
               </div>
+              {#if settingsAddress === slot.email}
+                <div class="address-menu" on:click|stopPropagation>
+                  <button class="slot-action-btn" on:click={() => copyAddress(slot.email)}>Copy address</button>
+                  {#if editingAddress === slot.email}
+                    <div class="alias-form"><input bind:value={aliasDraft} maxlength="40" placeholder="Address name" /><button class="slot-action-btn" on:click={() => saveSettings(slot, aliasDraft)}>Save</button></div>
+                  {:else}<button class="slot-action-btn" on:click={() => editAlias(slot)}>Edit alias</button>{/if}
+                  <div class="color-label">Banner color</div>
+                  <div class="color-options">{#each bannerColors as color}<button class="color-swatch" class:selected={slot.banner_color === color} style="--swatch: {color}" aria-label="Set banner color {color}" on:click={() => saveSettings(slot, slot.alias || "", color)}></button>{/each}</div>
+                  <button class="slot-action-btn danger-action" on:click={() => deleteEmailSlot(slot.email)}>Delete address</button>
+                </div>
+              {/if}
               <div class="email-slot-info">
                 <span class="email-count">{slot.emails.length} emails</span>
               </div>
@@ -282,6 +282,15 @@
     border-color: var(--accent);
     background: #171d29;
   }
+  .email-slot { border-top: 3px solid var(--slot-color); }
+  .settings-trigger { border: 0; background: transparent; color: var(--text-secondary); font-size: 1.15rem; padding: 0.3rem 0.5rem; cursor: pointer; }
+  .address-menu { display: grid; gap: 0.55rem; margin-top: 0.8rem; padding-top: 0.8rem; border-top: 1px solid var(--border); }
+  .alias-form { display: flex; gap: 0.4rem; }
+  .alias-form input { min-width: 0; flex: 1; background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border); border-radius: 6px; padding: 0.4rem; }
+  .color-label { color: var(--text-secondary); font-size: 0.75rem; }
+  .color-options { display: grid; grid-template-columns: repeat(8, 24px); gap: 0.4rem; }
+  .color-swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; background: var(--swatch); cursor: pointer; }
+  .color-swatch.selected { outline: 2px solid var(--text-primary); outline-offset: 2px; }
   .email-slot-header {
     display: flex;
     justify-content: space-between;

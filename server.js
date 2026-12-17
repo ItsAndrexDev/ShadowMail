@@ -10,6 +10,7 @@ import { readFile,readFileSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { count } from "console";
+import { randomInt } from "crypto";
 const db = new Database("shadowmail.db");
 
 
@@ -18,6 +19,20 @@ try {
 
   const schema = readFileSync('./schema.sql', 'utf8');
   db.exec(schema);
+
+  const addressColumns = db.prepare("PRAGMA table_info(address)").all().map((column) => column.name);
+  if (!addressColumns.includes("username")) db.exec("ALTER TABLE address ADD COLUMN username TEXT");
+  if (!addressColumns.includes("alias")) db.exec("ALTER TABLE address ADD COLUMN alias TEXT NOT NULL DEFAULT ''");
+  if (!addressColumns.includes("banner_color")) db.exec("ALTER TABLE address ADD COLUMN banner_color TEXT NOT NULL DEFAULT '#5478a8'");
+  const usernameExists = db.prepare("SELECT 1 FROM address WHERE username = ?");
+  const updateUsername = db.prepare("UPDATE address SET username = ? WHERE id = ?");
+  for (const address of db.prepare("SELECT id FROM address WHERE username IS NULL OR username = ''").all()) {
+    let username;
+    do { username = Array.from({ length: 8 }, () => "abcdefghijklmnopqrstuvwxyz0123456789"[randomInt(36)]).join(""); }
+    while (usernameExists.get(username));
+    updateUsername.run(username, address.id);
+  }
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS address_username_unique ON address(username)");
 
   console.log("Database initialized safely. Zero data lost.");
 } catch (err) {
@@ -92,6 +107,15 @@ function getAddresses(userId) {
     return addresses
 }
 
+function makeAddressUsername() {
+    const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+    return Array.from({ length: 8 }, () => chars[randomInt(chars.length)]).join("");
+}
+
+function getOwnedAddress(session, username) {
+    return db.prepare("SELECT * FROM address WHERE username = ? AND user_id = ?").get(username, session.user_id);
+}
+
 
 app.post("/api/register", async (req, res) => {
     const { email, password } = req.body;
@@ -139,7 +163,7 @@ app.post("/api/login", async (req, res) => {
         maxAge: 3600000
     });
     console.log(`✅ Login of user ${email} succeeded!`)
-    res.status(200).json({ "message": "Successfull Login" })
+    res.status(200).json({ "message": "Successfull Login", username: email.split("@")[0] })
 })
 
 
@@ -152,12 +176,11 @@ app.post("/api/get-emails", async (req, res) => {
     const { address } = req.body;
 
     if (!address) return res.status(400).json({ "message": "Must specify an address to read emails from" });
-    let match = address.match(/\d+(?=@shadowmail\.win)/)
+    let match = address.match(/[a-z0-9]{8}(?=@shadowmail\.win)/i)
     if (!match) return res.status(429).json({ "message": "Invalid Email Format" });
-
-
-
-    let mails = db.prepare("SELECT * FROM mail WHERE address_id = ?", { readonly: true }).all(match)
+    const ownedAddress = getOwnedAddress(session, match[0].toLowerCase());
+    if (!ownedAddress) return res.status(404).json({ message: "Address not found" });
+    let mails = db.prepare("SELECT * FROM mail WHERE address_id = ?", { readonly: true }).all(ownedAddress.id)
     if (!mails) return res.status(204).json({ "message": "No mails", "mails": {} });
     res.status(200).json({ "message": "Emails read", "mails": mails })
 
@@ -191,9 +214,10 @@ app.post("/api/new-address", async (req, res) => {
     const addressAmount = addresses.length;
     if (addressAmount >= 12) return res.status(429).json({ "message": "Too many emails" });
     const user = getUser(session.user_id);
-    db.prepare("INSERT INTO address (user_id) VALUES (?)").run(user.id)
-    const createdId = db.prepare("SELECT MAX(id) AS maxId FROM address", { readonly: true }).get();
-    res.status(200).json({ "message": "Successfully created new email for user", "address": createdId.maxId + "@shadowmail.win", "id": createdId.maxId })
+    let username;
+    do { username = makeAddressUsername(); } while (db.prepare("SELECT 1 FROM address WHERE username = ?").get(username));
+    const created = db.prepare("INSERT INTO address (user_id, username) VALUES (?, ?)").run(user.id, username);
+    res.status(200).json({ message: "Successfully created new email for user", address: username + "@shadowmail.win", id: created.lastInsertRowid, alias: "", banner_color: "#5478a8" })
 })
 
 
@@ -207,7 +231,7 @@ app.post("/api/get-addresses", async (req, res) => {
     let addy = {}
     let newAddresses = []
     for (addy of addresses) {
-        newAddresses.push({ "id": addy.id, "address": addy.id + "@shadowmail.win" })
+        newAddresses.push({ id: addy.id, address: addy.username + "@shadowmail.win", alias: addy.alias, banner_color: addy.banner_color })
     }
     res.status(200).json({ "message": "Successfully read all addresses", "addresses": newAddresses })
 })
@@ -220,9 +244,11 @@ app.post("/api/delete-address", async (req, res) => {
     const { address } = req.body;
     if (!address) return res.status(400).json({ "message": "Must specify address to delete" });
 
-    let match = address.match(/\d+(?=@shadowmail\.win)/)
-    if (!match) res.status(429).json({ "message": "Invalid Email Format" })
-    db.prepare("DELETE FROM address WHERE id = ?").run(match);
+    let match = address.match(/[a-z0-9]{8}(?=@shadowmail\.win)/i)
+    if (!match) return res.status(429).json({ "message": "Invalid Email Format" })
+    const ownedAddress = getOwnedAddress(session, match[0].toLowerCase());
+    if (!ownedAddress) return res.status(404).json({ message: "Address not found" });
+    db.prepare("DELETE FROM address WHERE id = ?").run(ownedAddress.id);
     res.status(200).json({ "message": "Deleted" + address })
 
 })
@@ -231,8 +257,27 @@ app.post("/api/session", async (req, res) => {
     if (!req.cookies.sessionId) return res.status(401).json({ "message": "Invalid Session" });
     const session = getSession(req.cookies.sessionId);
     if (!session) return res.status(401).json({ "message": "Invalid Session" });
-    res.status(200).json({ "message": "Correct SessionId" });
+    const user = getUser(session.user_id);
+    res.status(200).json({ message: "Correct SessionId", username: user.email.split("@")[0] });
 })
+
+app.post("/api/logout", (req, res) => {
+    if (req.cookies.sessionId) db.prepare("DELETE FROM sessions WHERE id = ?").run(req.cookies.sessionId);
+    res.clearCookie("sessionId", { httpOnly: true, secure: true, sameSite: "none" });
+    res.status(200).json({ message: "Logged out" });
+});
+
+app.post("/api/address-settings", (req, res) => {
+    const session = req.cookies.sessionId && getSession(req.cookies.sessionId);
+    if (!session) return res.status(401).json({ message: "Invalid Session" });
+    const { id, alias, banner_color } = req.body;
+    const address = db.prepare("SELECT id FROM address WHERE id = ? AND user_id = ?").get(id, session.user_id);
+    if (!address) return res.status(404).json({ message: "Address not found" });
+    const colors = new Set(["#5478a8", "#527a66", "#a85b5b", "#8b6ca8", "#a87a45", "#438b91", "#b05280", "#6574b8", "#738344", "#b05f3e", "#4773a0", "#9b4f4f", "#5c8d78", "#8067a8", "#a18a3d", "#557d8b"]);
+    if (typeof alias !== "string" || alias.length > 40 || !colors.has(banner_color)) return res.status(400).json({ message: "Invalid address settings" });
+    db.prepare("UPDATE address SET alias = ?, banner_color = ? WHERE id = ?").run(alias.trim(), banner_color, id);
+    res.status(200).json({ message: "Address settings saved", alias: alias.trim(), banner_color });
+});
 
 app.post("/api/contact", async (req, res) => {
     if (!req.cookies.sessionId) return res.status(401).json({ "message": "Invalid Session" });

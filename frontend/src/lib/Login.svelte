@@ -1,5 +1,5 @@
 <script>
-  import { showPage, API, showPopup } from "../stores/page";
+  import { showPage, API, showPopup, currentUser } from "../stores/page";
   import { slots } from "../stores/page";
   let email = "";
   let password = "";
@@ -24,6 +24,8 @@
       return;
     }
 
+    const loginData = await res.json();
+    currentUser.set(loginData.username);
     showPopup("Successful Login!");
 
     // ✅ give browser a moment to apply Set-Cookie before new requests

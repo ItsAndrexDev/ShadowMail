@@ -50,7 +50,7 @@ async function readMessages(connection) {
             const raw = item.parts[0].body;
             const parsed = await simpleParser(raw);
 
-            const emailto = parsed.to?.text.match(/\b([0-9]+@shadowmail\.win)\b/);
+            const emailto = parsed.to?.text.match(/\b([a-z0-9]{8}@shadowmail\.win)\b/i);
             if (!emailto) continue;
 
             if (!parsed.from?.text) {
@@ -64,10 +64,10 @@ async function readMessages(connection) {
                 continue;
             }
 
-            const addressId = parseInt(emailto[1], 10);
+            const addressName = emailto[1].split("@")[0].toLowerCase();
             const sender = emailfrom[0];
 
-            const addressRow = db.prepare("SELECT id FROM address WHERE id = ?").get(addressId);
+            const addressRow = db.prepare("SELECT id FROM address WHERE username = ?").get(addressName);
             if (!addressRow) {
                 await connection.deleteMessage(item.attributes.uid);
                 continue;
@@ -80,10 +80,10 @@ async function readMessages(connection) {
 
             db.prepare(
                 "INSERT INTO mail (address_id, sender, subject, body) VALUES (?, ?, ?, ?)"
-            ).run(addressId, sender, parsed.subject ?? "(no subject)", cleanHtml);
+            ).run(addressRow.id, sender, parsed.subject ?? "(no subject)", cleanHtml);
 
             await connection.deleteMessage(item.attributes.uid);
-            console.log(`✅ Stored email from ${sender} → ${addressId}`);
+            console.log(`✅ Stored email from ${sender} → ${addressName}`);
         } catch (itemErr) {
             console.error("❌ Failed to process message:", itemErr.message);
         }
