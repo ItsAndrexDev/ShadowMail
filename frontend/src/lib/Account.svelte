@@ -210,17 +210,10 @@
             >
               <div class="email-slot-header">
                 <div class="email-slot-identity">
-                  {#if editingAddress === slot.email}
-                    <label class="alias-editor">
-                      <span class="sr-only">Name for {slot.email}</span>
-                      <input bind:value={aliasDraft} maxlength="40" placeholder="Name this address" on:keydown={(event) => event.key === 'Enter' && saveSettings(slot, aliasDraft)} />
-                    </label>
-                  {:else}
-                    {#if slot.alias}
-                      <div class="email-slot-alias">{slot.alias}</div>
-                    {/if}
-                    <div class="email-slot-address">{slot.email}</div>
+                  {#if slot.alias}
+                    <div class="email-slot-alias">{slot.alias}</div>
                   {/if}
+                  <div class="email-slot-address">{slot.email}</div>
                 </div>
                 <button class="settings-trigger" aria-label="Address settings" title="Address settings" on:click|stopPropagation={() => settingsAddress = settingsAddress === slot.email ? "" : slot.email}>⚙</button>
               </div>
