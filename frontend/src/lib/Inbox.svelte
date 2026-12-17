@@ -1,218 +1,325 @@
 <script>
-  import {
-    API,
-    showPopup,
-    currentAddress,
-    currentEmail,
-    isPreviewActive,
-    slots,
-  } from "../stores/page";
+  import { selectedAddress, selectedMailId, addressesLoaded, copyText } from "../stores/page.js";
+  import { refreshAddress, clearAddress } from "./mailbox.js";
+  import { shortDate, senderName } from "./format.js";
+  import Icon from "./Icon.svelte";
 
-  $: selectedAddress = $currentAddress;
-  $: previewActive = $isPreviewActive;
-  async function refreshSelectedInbox() {
-    if (!selectedAddress.email) return;
-    const content = await fetch(API + "/get-emails", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ address: selectedAddress.email }),
-      credentials: "include",
-    });
+  let { onopen, onback } = $props();
 
-    if (!content.ok) {
-      if (content.status == 401)
-        return showPopup("You're Unauthorized to do this!");
-      if (content.status === 400)
-        return showPopup("Must Specify address to read emails from!");
-      if (content.status === 429) return showPopup("Invalid Email Format");
-      return showPopup("Something went wrong.");
-    }
+  let confirming = $state(false);
+  let refreshing = $state(false);
 
-    if (content.status === 204) {
-      selectedAddress.emails = [];
-      return;
-    }
+  const address = $derived($selectedAddress);
+  const mails = $derived(address?.mails ?? []);
 
-    const emailjson = await content.json();
-    currentAddress.set({ ...selectedAddress, emails: emailjson.mails });
-    slots.update((old) =>
-      old.map((s) =>
-        s.email === selectedAddress.email
-          ? { ...s, emails: emailjson.mails }
-          : s,
-      ),
-    );
-    currentAddress.set({ ...selectedAddress, emails: emailjson.mails });
+  $effect(() => {
+    address?.id;
+    confirming = false;
+  });
+
+  async function refresh() {
+    refreshing = true;
+    await refreshAddress(address);
+    refreshing = false;
   }
 
-  async function clearSelectedInbox() {
-    if (!selectedAddress.email) return;
-    for (let email of selectedAddress.emails) {
-      const res = await fetch(API + "/delete-email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.id }),
-        credentials: "include",
-      });
-
-      if (!res.ok) {
-        if (res.status === 401)
-          return showPopup("You're Unauthorized to perform this action.");
-        if (res.status === 400)
-          return showPopup("You must specify an email to delete!");
-      }
-    }
-    await refreshSelectedInbox();
-  }
-
-  async function deleteEmail(emailId) {
-    const res = await fetch(API + "/delete-email", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: emailId }),
-      credentials: "include",
-    });
-
-    if (!res.ok) {
-      if (res.status === 401)
-        return showPopup("You're Unauthorized to perform this action.");
-      if (res.status === 400)
-        return showPopup("You must specify an email to delete!");
-    }
-    isPreviewActive.set(false);
-    currentEmail.set({
-      id: 0,
-      address_id: 0,
-      sender: "",
-      subject: "",
-      body: "",
-      created_at: "",
-    });
-    refreshSelectedInbox();
-  }
-
-  async function switchPreview(email) {
-    currentEmail.set(email);
-    isPreviewActive.set(!previewActive);
+  async function clear() {
+    confirming = false;
+    await clearAddress(address);
   }
 </script>
 
-<main>
-  <div class="inbox-header">
-    <div>
-      <h3 id="selectedEmailAddress">
-        {selectedAddress.alias || selectedAddress.email || "No address selected"}
-      </h3>
-      {#if selectedAddress.alias}
-        <div class="selected-address">{selectedAddress.email}</div>
-      {/if}
-      <div class="email-time">Each email will self-delete in 10 days.</div>
-    </div>
-    <div style="display: flex; gap: 1rem; align-items: center;">
-      <button class="btn btn-danger btn-sm" on:click={clearSelectedInbox}
-        >Clear All</button
-      >
-    </div>
-  </div>
+<section class="pane-list">
+  <header class="head">
+    <button class="icon-btn back" aria-label="All addresses" onclick={onback}>
+      <Icon name="back" />
+    </button>
 
-  <div class="email-list">
-    {#each selectedAddress.emails as email}
-      <div class="email-row">
-        <div class="email-item" on:click={() => switchPreview(email)}>
-          <div class="email-subject">{email.subject}</div>
-          <div class="email-from">{email.sender}</div>
+    {#if address}
+      <div class="who">
+        <div class="title-row">
+          <span class="swatch" style="background:{address.color}"></span>
+          <h1>{address.alias || "Inbox"}</h1>
         </div>
-
-        <button
-          class="delete-btn"
-          on:click|stopPropagation={() => deleteEmail(email.id)}
-          title="Delete email"
-        >
-          Delete
+        <button class="address" onclick={() => copyText(address.email)} title="Copy address">
+          <span class="mono">{address.email}</span>
+          <Icon name="copy" size={13} />
         </button>
       </div>
-    {/each}
 
-    {#if !selectedAddress.emails.length}
-      <div
-        style="padding: 3rem; text-align: center; color: var(--text-secondary);"
-      >
-        <div class="empty-title">Your inbox is empty</div>
-        <div>New messages will appear here.</div>
+      <div class="tools">
+        <button class="icon-btn" aria-label="Check for new mail" onclick={refresh} disabled={refreshing}>
+          <span class:spin={refreshing}><Icon name="refresh" /></span>
+        </button>
+        <button
+          class="icon-btn"
+          aria-label="Delete all messages"
+          onclick={() => (confirming = true)}
+          disabled={!mails.length}
+        >
+          <Icon name="trash" />
+        </button>
       </div>
+    {:else}
+      <div class="who"><h1>Inbox</h1></div>
+    {/if}
+  </header>
+
+  {#if confirming}
+    <div class="confirm" role="alertdialog" aria-label="Delete all messages">
+      <span>Delete all {mails.length} message{mails.length === 1 ? "" : "s"} in this inbox?</span>
+      <div class="confirm-actions">
+        <button class="btn btn-sm cancel" onclick={() => (confirming = false)}>Cancel</button>
+        <button class="btn btn-danger-solid btn-sm" onclick={clear}>Delete all</button>
+      </div>
+    </div>
+  {/if}
+
+  <div class="scroll">
+    {#if !$addressesLoaded}
+      <div class="skeleton" aria-hidden="true">
+        {#each [0, 1, 2, 3] as _}
+          <div class="sk-row"><span class="sk sk-a"></span><span class="sk sk-b"></span></div>
+        {/each}
+      </div>
+    {:else if !address}
+      <div class="empty">
+        <h2>No address selected</h2>
+        <p>Create an address in the sidebar to start receiving mail.</p>
+      </div>
+    {:else if !mails.length}
+      <div class="empty">
+        <h2>Nothing here yet</h2>
+        <p>Mail sent to <span class="mono">{address.email}</span> appears here within a few seconds.</p>
+      </div>
+    {:else}
+      <ul>
+        {#each mails as mail (mail.id)}
+          <li>
+            <button class="mail" class:active={mail.id === $selectedMailId} onclick={() => onopen(mail.id)}>
+              <span class="top">
+                <span class="from">{senderName(mail.sender)}</span>
+                <time>{shortDate(mail.created_at)}</time>
+              </span>
+              <span class="subject">{mail.subject || "(no subject)"}</span>
+            </button>
+          </li>
+        {/each}
+      </ul>
     {/if}
   </div>
-</main>
+</section>
+
 <style>
-  .inbox-header {
-    padding: 1.5rem;
-    border-bottom: 1px solid var(--border);
+  .pane-list {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
+    flex-direction: column;
+    border-right: 1px solid var(--line);
   }
 
-  .email-list {
-    max-height: 500px;
+  .head {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 14px 12px 14px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .back {
+    display: none;
+    margin: 2px 0 0 -8px;
+  }
+
+  .who {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .swatch {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 2px;
+  }
+
+  h1 {
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .address {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    margin-top: 2px;
+    padding: 2px 4px;
+    margin-left: -4px;
+    border-radius: var(--radius-sm);
+    font-size: 12.5px;
+    color: var(--text-3);
+  }
+
+  .address span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .address:hover {
+    color: var(--text);
+    background: var(--surface-2);
+  }
+
+  .tools {
+    display: flex;
+    gap: 2px;
+  }
+
+  .tools .icon-btn:disabled {
+    opacity: 0.4;
+  }
+
+  .spin {
+    display: grid;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .confirm {
+    display: grid;
+    gap: 10px;
+    padding: 12px 16px;
+    background: #1a1211;
+    border-bottom: 1px solid var(--danger-line);
+    font-size: 13.5px;
+  }
+
+  .confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  .cancel {
+    color: var(--text-2);
+  }
+
+  .cancel:hover {
+    color: var(--text);
+    background: var(--surface-3);
+  }
+
+  .scroll {
+    flex: 1;
     overflow-y: auto;
   }
 
-  .email-row {
+  .mail {
+    display: grid;
+    gap: 2px;
+    width: 100%;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    transition: background-color 120ms ease;
+  }
+
+  .mail:hover {
+    background: var(--surface);
+  }
+
+  .mail.active {
+    background: var(--surface-2);
+    box-shadow: inset 2px 0 0 var(--text-2);
+  }
+
+  .top {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
-    border-bottom: 1px solid var(--border);
-    transition: 0.3s ease;
+    gap: 12px;
   }
 
-  .email-row:hover {
-    background: var(--bg-tertiary);
+  .from {
+    font-size: 14px;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  .email-item {
-    padding: 1.5rem;
-    cursor: pointer;
-    flex: 1;
-    border-bottom: none;
+  time {
+    flex: none;
+    font-size: 12px;
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
   }
 
-  .delete-btn {
-    background: transparent;
-    border: none;
-    cursor: pointer;
-    padding: 1rem;
-    margin-right: 0.5rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    transition: all 0.2s ease;
-    opacity: 0.75;
+  .subject {
+    font-size: 13.5px;
+    color: var(--text-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  .delete-btn:hover {
-    opacity: 1;
-    transform: scale(1.1);
-    background: rgba(239, 68, 64, 0.1);
-    box-shadow: 0 0 12px rgba(239, 68, 64, 0.4);
+  .empty {
+    padding: 48px 24px;
+    text-align: center;
   }
 
-  .email-subject {
+  .empty h2 {
+    font-size: 14px;
     font-weight: 600;
-    margin-bottom: 0.25rem;
   }
 
-  .email-from {
-    color: var(--text-secondary);
-    margin-bottom: 0.25rem;
+  .empty p {
+    max-width: 280px;
+    margin: 6px auto 0;
+    font-size: 13.5px;
+    color: var(--text-3);
+    overflow-wrap: anywhere;
   }
 
-  .email-time {
-    color: var(--text-secondary);
-    font-size: 0.85rem;
+  .sk-row {
+    display: grid;
+    gap: 8px;
+    padding: 16px;
+    border-bottom: 1px solid var(--line);
   }
-  .selected-address { color: var(--text-secondary); font: 0.8rem monospace; margin-top: 0.25rem; }
-  .empty-title { color: var(--text-primary); font-weight: 600; margin-bottom: 0.35rem; }
-  .delete-btn { color: var(--text-secondary); border: 1px solid var(--border); border-radius: 6px; background: transparent; padding: 0.45rem 0.65rem; font-size: 0.78rem; cursor: pointer; }
-  .delete-btn:hover { color: #fca5a5; border-color: #7f343a; }
+
+  .sk {
+    height: 10px;
+    border-radius: 3px;
+    background: var(--surface-2);
+  }
+
+  .sk-a {
+    width: 40%;
+  }
+
+  .sk-b {
+    width: 75%;
+  }
+
+  @media (max-width: 760px) {
+    .back {
+      display: inline-grid;
+    }
+  }
 </style>

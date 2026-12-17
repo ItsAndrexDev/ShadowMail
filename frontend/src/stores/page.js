@@ -1,36 +1,130 @@
-import { writable } from "svelte/store";
+import { writable, derived } from "svelte/store";
 
-export const page = writable("home");
-export const API = "/api";
-export let currentAddress = writable({ emails: [], email: "", });
-export let slots = writable([]);
-export const currentUser = writable("");
-export let currentEmail = writable({id: 0, address_id: 0, sender: "", subject: "",body: "", created_at: ""});
-export let isPreviewActive = writable(false);
-export function showPage(toShow) {
-  page.set(toShow);
+const API = "/api";
+
+export const PAGES = [
+  "home",
+  "login",
+  "register",
+  "account",
+  "features",
+  "security",
+  "faq",
+  "about",
+  "contact",
+  "privacypolicy",
+  "tos",
+  "gdpr",
+];
+
+function pageFromHash() {
+  const name = location.hash.replace(/^#\/?/, "");
+  return PAGES.includes(name) ? name : "home";
 }
 
-export function showPopup(message,duration=2.5) {
-    // Create popup div
-    const popup = document.createElement('div');
-    popup.textContent = message;
-    popup.style.position = 'fixed';
-    popup.style.top = '15%';
-    popup.style.left = '50%';
-    popup.style.transform = 'translate(-50%, -50%)';
-    popup.style.background = '#7c7fff';
-    popup.style.color = '#fff';
-    popup.style.padding = '1rem 2rem';
-    popup.style.borderRadius = '10px';
-    popup.style.boxShadow = '0 5px 15px rgba(0,0,0,0.3)';
-    popup.style.zIndex = "9999";
+export const page = writable(pageFromHash());
 
-    // Add popup to body
-    document.body.appendChild(popup);
+window.addEventListener("hashchange", () => {
+  page.set(pageFromHash());
+  window.scrollTo(0, 0);
+});
 
-    // Remove after 2.5 seconds
-    setTimeout(() => {
-        popup.remove();
-    }, duration*1000);
+export function go(name) {
+  const target = name === "home" ? "#/" : `#/${name}`;
+  if (location.hash === target) {
+    page.set(pageFromHash());
+    return;
+  }
+  location.hash = target;
+}
+
+export const user = writable(null);
+export const sessionChecked = writable(false);
+
+export const addresses = writable([]);
+export const addressesLoaded = writable(false);
+export const selectedAddressId = writable(null);
+export const selectedMailId = writable(null);
+
+export const selectedAddress = derived(
+  [addresses, selectedAddressId],
+  ([$addresses, $id]) => $addresses.find((a) => a.id === $id) ?? null,
+);
+
+export const selectedMail = derived(
+  [selectedAddress, selectedMailId],
+  ([$address, $id]) => $address?.mails.find((m) => m.id === $id) ?? null,
+);
+
+export const toasts = writable([]);
+let toastSeq = 0;
+
+export function toast(message, kind = "info", seconds = 3) {
+  const id = ++toastSeq;
+  toasts.update((list) => [...list.slice(-2), { id, message, kind }]);
+  setTimeout(() => dismissToast(id), seconds * 1000);
+}
+
+export function dismissToast(id) {
+  toasts.update((list) => list.filter((t) => t.id !== id));
+}
+
+export async function post(path, body = {}) {
+  try {
+    return await fetch(API + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      credentials: "include",
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function readJson(res) {
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+export async function checkSession() {
+  const res = await post("/session");
+  if (res?.ok) {
+    const data = await readJson(res);
+    user.set(data?.username ?? "account");
+  }
+  sessionChecked.set(true);
+}
+
+function resetMailbox() {
+  addresses.set([]);
+  addressesLoaded.set(false);
+  selectedAddressId.set(null);
+  selectedMailId.set(null);
+}
+
+export async function signOut() {
+  await post("/logout");
+  user.set(null);
+  resetMailbox();
+  go("home");
+}
+
+export function sessionExpired() {
+  user.set(null);
+  resetMailbox();
+  toast("Your session has ended. Sign in again.", "error", 4);
+  go("login");
+}
+
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("Copied to clipboard");
+  } catch {
+    toast("Could not copy to clipboard", "error");
+  }
 }
