@@ -9,6 +9,8 @@
   let settingsAddress = "";
   let editingAddress = "";
   let aliasDraft = "";
+  let isRefreshing = false;
+  let addressRevision = 0;
   const bannerColors = ["#5478a8", "#527a66", "#a85b5b", "#8b6ca8", "#a87a45", "#438b91", "#b05280", "#6574b8", "#738344", "#b05f3e", "#4773a0", "#9b4f4f", "#5c8d78", "#8067a8", "#a18a3d", "#557d8b"];
 
   function editAlias(slot) {
@@ -20,6 +22,7 @@
     const res = await fetch(API + "/address-settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: slot.id, alias, banner_color: color }), credentials: "include" });
     if (!res.ok) return showPopup("Could not save address settings.");
     slots.update((all) => all.map((item) => item.id === slot.id ? { ...item, alias: alias.trim(), banner_color: color } : item));
+    addressRevision++;
     if ($currentAddress.id === slot.id) currentAddress.set({ ...$currentAddress, alias: alias.trim(), banner_color: color });
     editingAddress = "";
   }
@@ -38,9 +41,14 @@
 
     slots.set([...$slots, newSlot]);
     currentAddress.set(newSlot);
+    addressRevision++;
   }
 
   async function getExistingSlots() {
+    if (isRefreshing) return;
+    isRefreshing = true;
+    const revision = addressRevision;
+    try {
     const res = await fetch(API + "/get-addresses", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -56,10 +64,7 @@
 
     const json = await res.json();
 
-    // Copy current slots into a map for easy updating
-    const currentSlotsMap = new Map($slots.map((s) => [s.id, s]));
-
-    for (let address of json.addresses) {
+    const newSlots = await Promise.all(json.addresses.map(async (address) => {
       const content = await fetch(API + "/get-emails", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -73,22 +78,18 @@
         emails = emailjson.mails;
       }
 
-      // Update existing slot or create new one
-      if (currentSlotsMap.has(address.id)) {
-        Object.assign(currentSlotsMap.get(address.id), { emails, alias: address.alias || "", banner_color: address.banner_color || bannerColors[0] });
-      } else {
-        currentSlotsMap.set(address.id, {
+      const current = $slots.find((slot) => slot.id === address.id);
+      return {
+          ...current,
           id: address.id,
           email: address.address,
           alias: address.alias || "",
           banner_color: address.banner_color || bannerColors[0],
           emails,
-        });
-      }
-    }
+        };
+    }));
+    if (revision !== addressRevision) return;
 
-    // Convert map back to array and update store once everything is fetched
-    const newSlots = Array.from(currentSlotsMap.values());
     slots.set(newSlots);
 
     // Preserve selected address if it still exists
@@ -100,14 +101,17 @@
     } else {
       currentAddress.set({ emails: [] });
     }
+    } finally {
+      isRefreshing = false;
+    }
   }
 
   getExistingSlots();
 
-  // Auto-Refresh every 1 sec
+  // Keep one refresh in flight; parallel polls can apply stale address lists.
   let interval;
   onMount(() => {
-    interval = setInterval(getExistingSlots, 1000)
+    interval = setInterval(getExistingSlots, 5000)
   })
   onDestroy(() => {
     clearInterval(interval)
@@ -130,6 +134,7 @@
 
     const json = await res.json();
     createSlot(json.id, json.address);
+    getExistingSlots();
   }
 
   async function deleteEmailSlot(address) {
@@ -141,6 +146,7 @@
     });
 
     if (res.ok) {
+      addressRevision++;
       // Remove deleted slot from slots array
       const newSlots = $slots.filter((s) => s.email !== address);
       slots.set(newSlots);
@@ -207,7 +213,7 @@
                   {#if editingAddress === slot.email}
                     <label class="alias-editor">
                       <span class="sr-only">Name for {slot.email}</span>
-                      <input bind:value={aliasDraft} maxlength="40" placeholder="Name this address" on:keydown={(event) => event.key === 'Enter' && saveAlias(slot.email)} />
+                      <input bind:value={aliasDraft} maxlength="40" placeholder="Name this address" on:keydown={(event) => event.key === 'Enter' && saveSettings(slot, aliasDraft)} />
                     </label>
                   {:else}
                     {#if slot.alias}
