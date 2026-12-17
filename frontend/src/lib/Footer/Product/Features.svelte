@@ -1,156 +1,59 @@
 <script>
+  import Doc from "../../Doc.svelte";
 
+  const features = [
+    ["End-to-End Encryption", "Your emails are encrypted on your device and can only be decrypted by the intended recipient. Not even we can read your messages."],
+    ["Anonymous Accounts", "No personal information required. Create accounts with just an email without any identifying data."],
+    ["Tor Integration", "Built-in Tor support ensures your IP address and location remain hidden, providing an additional layer of anonymity."],
+    ["Self-Destructing Messages", "Every email ever recieved self-deletes after 10 days, ensuring your data remains safe."],
+    ["Zero-Knowledge Architecture", "We can't access your data even if we wanted to. Your privacy is protected by design, not just policy."],
+    ["Cross-Platform Access", "Access your secure email from any device - web, mobile, or desktop. Your privacy goes wherever you go."],
+    ["No Tracking", "We don't track your activity, log your IP address, or collect analytics. Your usage patterns stay private."],
+    ["Secure Storage", "All stored data is encrypted at rest. Your emails remain protected even if our servers were compromised."],
+    ["Military Grade Encryption", "We use AES-256 for symmetric encryption, RSA-4096 for asymmetric encryption, and SHA-512 for hashing. All industry-standard, military-grade encryption."],
+  ];
 </script>
 
-<main>
-<div class="page">
-  <div class="container">
-    <div class="hero-section">
-      <h1 class="page-title">Powerful Features for Complete Privacy</h1>
-      <p class="page-subtitle">
-        Everything you need to keep your communications secure and anonymous
-      </p>
-    </div>
-
-    <div class="features-grid">
-      <div class="feature-card">
-        <h3>End-to-End Encryption</h3>
-        <p>
-          Your emails are encrypted on your device and can only be decrypted by
-          the intended recipient. Not even we can read your messages.
-        </p>
-      </div>
-
-      <div class="feature-card">
-        <h3>Anonymous Accounts</h3>
-        <p>
-          No personal information required. Create accounts with just an email
-          without any identifying data.
-        </p>
-      </div>
-
-      <div class="feature-card">
-        <h3>Tor Integration</h3>
-        <p>
-          Built-in Tor support ensures your IP address and location remain
-          hidden, providing an additional layer of anonymity.
-        </p>
-      </div>
-
-      <div class="feature-card">
-        <h3>Self-Destructing Messages</h3>
-        <p>
-          Every email ever recieved self-deletes after 10 days, ensuring your data remains safe.
-        </p>
-      </div>
-
-      <div class="feature-card">
-        <h3>Zero-Knowledge Architecture</h3>
-        <p>
-          We can't access your data even if we wanted to. Your privacy is
-          protected by design, not just policy.
-        </p>
-      </div>
-
-      <div class="feature-card">
-        <h3>Cross-Platform Access</h3>
-        <p>
-          Access your secure email from any device - web, mobile, or desktop.
-          Your privacy goes wherever you go.
-        </p>
-      </div>
-
-      <div class="feature-card">
-        <h3>No Tracking</h3>
-        <p>
-          We don't track your activity, log your IP address, or collect
-          analytics. Your usage patterns stay private.
-        </p>
-      </div>
-
-      <div class="feature-card">
-        <h3>Secure Storage</h3>
-        <p>
-          All stored data is encrypted at rest. Your emails remain protected
-          even if our servers were compromised.
-        </p>
-      </div>
-
-      <div class="feature-card">
-        <h3>Military Grade Encryption</h3>
-        <p>
-          We use AES-256 for symmetric encryption, RSA-4096 for asymmetric encryption, and SHA-512 for hashing. All industry-standard, military-grade encryption.
-        </p>
-      </div>
-    </div>
-  </div>
-</div>
-</main>
+<Doc title="Features" lede="Everything you need to keep your communications secure and anonymous.">
+  <ol class="features">
+    {#each features as [title, text], i}
+      <li>
+        <span class="n">{String(i + 1).padStart(2, "0")}</span>
+        <div>
+          <h2>{title}</h2>
+          <p>{text}</p>
+        </div>
+      </li>
+    {/each}
+  </ol>
+</Doc>
 
 <style>
-  .container {
-    max-width: 1200px;
-    margin: 0 auto;
-    padding: 4rem 2rem;
+  .features {
+    border-top: 1px solid var(--line-strong);
   }
 
-  .hero-section {
-    text-align: center;
-    margin-bottom: 4rem;
-  }
-
-  .page-title {
-    font-size: 2.5rem;
-    font-weight: bold;
-    margin-bottom: 1rem;
-    color: var(--text-primary);
-    letter-spacing: -0.03em;
-  }
-
-  .page-subtitle {
-    font-size: 1.25rem;
-    color: var(--text-secondary);
-    max-width: 600px;
-    margin: 0 auto;
-  }
-
-  .features-grid {
+  li {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-    gap: 2rem;
+    grid-template-columns: 48px 1fr;
+    padding: 20px 0;
+    border-bottom: 1px solid var(--line);
   }
 
-  .feature-card {
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 2rem;
-    transition: border-color 0.2s ease;
+  .n {
+    padding-top: 2px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    color: var(--text-3);
   }
 
-  .feature-card:hover {
-    border-color: var(--accent);
-    border-color: #475569;
+  h2 {
+    font-weight: 600;
+    font-size: 16px;
+    margin-bottom: 4px;
   }
 
-  .feature-card h3 {
-    font-size: 1.25rem;
-    margin-bottom: 0.75rem;
-    color: var(--text-primary);
-  }
-
-  .feature-card p {
-    color: var(--text-secondary);
-    line-height: 1.6;
-  }
-
-  @media (max-width: 768px) {
-    .page-title {
-      font-size: 2rem;
-    }
-
-    .features-grid {
-      grid-template-columns: 1fr;
-    }
+  p {
+    color: var(--text-2);
   }
 </style>

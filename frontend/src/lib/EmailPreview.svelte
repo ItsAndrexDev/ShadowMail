@@ -1,241 +1,213 @@
 <script>
-    import {
-        currentEmail,
-        isPreviewActive,
-        API,
-        showPopup,
-        currentAddress,
-        slots,
-    } from "../stores/page";
+  import { selectedAddress, selectedMail, addressesLoaded } from "../stores/page.js";
+  import { deleteMail } from "./mailbox.js";
+  import { fullDate } from "./format.js";
+  import Icon from "./Icon.svelte";
 
-    $: selectedEmail = $currentEmail;
-    $: previewActive = $isPreviewActive;
-    $: selectedAddress = $currentAddress;
+  let { onback } = $props();
 
-    // 🔒 Prevent background scrolling when modal is open
-    $: {
-        if (previewActive) {
-            document.body.style.overflow = "hidden";
-        } else {
-            document.body.style.overflow = "";
-        }
+  let frame = $state();
+  let frameHeight = $state(0);
+  let observer;
+
+  const mail = $derived($selectedMail);
+  const address = $derived($selectedAddress);
+
+  const srcdoc = $derived(
+    mail
+      ? `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>
+html,body{margin:0;padding:0;background:#fff;color:#1c1d20;overflow:hidden}
+body{padding:28px 32px;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;word-wrap:break-word}
+img{max-width:100%;height:auto}
+table{max-width:100%}
+a{color:#1d5fb8}
+pre{white-space:pre-wrap}
+</style></head><body>${mail.body}</body></html>`
+      : "",
+  );
+
+  function measure() {
+    const doc = frame?.contentDocument;
+    if (doc?.documentElement) frameHeight = doc.documentElement.scrollHeight;
+  }
+
+  function onLoad() {
+    observer?.disconnect();
+    measure();
+    const doc = frame?.contentDocument;
+    if (doc?.documentElement && "ResizeObserver" in window) {
+      observer = new ResizeObserver(measure);
+      observer.observe(doc.documentElement);
     }
+  }
 
-    async function refreshSelectedInbox() {
-        if (!selectedAddress.email) return;
-        const content = await fetch(API + "/get-emails", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ address: selectedAddress.email }),
-            credentials: "include",
-        });
+  $effect(() => () => observer?.disconnect());
 
-        if (!content.ok) {
-            if (content.status == 401)
-                return showPopup("You're Unauthorized to do this!");
-            if (content.status === 400)
-                return showPopup("Must Specify address to read emails from!");
-            if (content.status === 429)
-                return showPopup("Invalid Email Format");
-            return showPopup("Something went wrong.");
-        }
-
-        if (content.status === 204) {
-            selectedAddress.emails = [];
-            return;
-        }
-
-        const emailjson = await content.json();
-        currentAddress.set({ ...selectedAddress, emails: emailjson.mails });
-        slots.update((old) =>
-            old.map((s) =>
-                s.email === selectedAddress.email
-                    ? { ...s, emails: emailjson.mails }
-                    : s,
-            ),
-        );
-        currentAddress.set({ ...selectedAddress, emails: emailjson.mails });
-    }
-
-    async function deleteEmail() {
-        const res = await fetch(API + "/delete-email", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email: selectedEmail.id }),
-            credentials: "include",
-        });
-
-        if (!res.ok) {
-            if (res.status === 401)
-                return showPopup("You're Unauthorized to perform this action.");
-            if (res.status === 400)
-                return showPopup("You must specify an email to delete!");
-        }
-        isPreviewActive.set(false);
-        currentEmail.set({
-            id: 0,
-            address_id: 0,
-            sender: "",
-            subject: "",
-            body: "",
-            created_at: "",
-        });
-        refreshSelectedInbox();
-    }
-
-    // 📏 Auto-resize iframe height
-    let iframe;
-
-    function resizeIframe() {
-        if (!iframe) return;
-        const doc = iframe.contentDocument || iframe.contentWindow?.document;
-        if (doc) {
-            iframe.style.height = doc.body.scrollHeight + "px";
-        }
-    }
+  async function remove() {
+    await deleteMail(address, mail.id);
+    onback();
+  }
 </script>
 
-<main>
-    {#if previewActive}
-        <div class="overlay" on:click={() => isPreviewActive.set(false)}>
-            <div class="email-preview-container" on:click|stopPropagation>
-                <!-- Top action bar -->
-                <div class="top-action-bar">
-                    <button
-                        class="btn btn-secondary"
-                        on:click={() => isPreviewActive.set(false)}
-                    >
-                        ← Back to Inbox
-                    </button>
-                    <button class="btn btn-danger" on:click={deleteEmail}>
-                        Delete
-                    </button>
-                </div>
+<section class="pane-reader">
+  {#if mail}
+    <div class="bar">
+      <button class="icon-btn back" aria-label="Back to messages" onclick={onback}>
+        <Icon name="back" />
+      </button>
+      <button class="btn btn-sm btn-ghost delete" onclick={remove}>
+        <Icon name="trash" size={14} /> Delete
+      </button>
+    </div>
 
-                <div class="email-preview">
-                    <div class="email-preview-header">
-                        <h1 class="email-preview-subject">
-                            {selectedEmail.subject || "No Subject"}
-                        </h1>
-                        <div class="email-meta">
-                            <div>
-                                <strong>From:</strong>
-                                {selectedEmail.sender}
-                            </div>
-                            <div>
-                                <strong>To:</strong>
-                                {selectedAddress.email || String(selectedEmail.address_id) + "@shadowmail.win"}
-                                {#if selectedAddress.alias}
-                                    <span class="recipient-alias">({selectedAddress.alias})</span>
-                                {/if}
-                            </div>
-                            <div>
-                                <strong>Date:</strong>
-                                {selectedEmail.created_at}
-                            </div>
-                        </div>
-                    </div>
+    <div class="scroll">
+      <div class="message">
+        <h1>{mail.subject || "(no subject)"}</h1>
+        <dl class="meta">
+          <div><dt>From</dt><dd>{mail.sender}</dd></div>
+          <div>
+            <dt>To</dt>
+            <dd>
+              <span class="mono">{address?.email}</span>
+              {#if address?.alias}<span class="alias">{address.alias}</span>{/if}
+            </dd>
+          </div>
+          <div><dt>Date</dt><dd>{fullDate(mail.created_at)}</dd></div>
+        </dl>
 
-                    <div class="email-preview-body">
-                        <iframe
-                            bind:this={iframe}
-                            on:load={resizeIframe}
-                            srcdoc={`<!DOCTYPE html><html><head>
-      <base target="_blank">
-      <style>
-        html, body {
-          margin: 0;
-          padding: 0;
-          overflow: hidden; /* disable internal scroll */
-          background: transparent;
-          color: white;
-          font-family: sans-serif;
-        }
-      </style>
-    </head>
-    <body>${selectedEmail.body}</body></html>`}
-                            class="email-frame"
-                            sandbox="allow-same-origin allow-popups"
-                        />
-                    </div>
-                </div>
-            </div>
+        <div class="sheet">
+          {#key mail.id}
+            <iframe
+              bind:this={frame}
+              title="Message body"
+              {srcdoc}
+              sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+              style="height:{frameHeight || 200}px"
+              onload={onLoad}
+            ></iframe>
+          {/key}
         </div>
-    {/if}
-</main>
+      </div>
+    </div>
+  {:else}
+    <div class="idle">
+      {#if $addressesLoaded && address?.mails.length}
+        <p>Select a message to read it.</p>
+      {:else if $addressesLoaded}
+        <p>Messages you open will show here.</p>
+      {/if}
+    </div>
+  {/if}
+</section>
 
 <style>
-    .top-action-bar {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 1rem;
-    }
+  .pane-reader {
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+  }
 
-    .overlay {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background: rgba(0, 0, 0, 0.5);
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        z-index: 9999;
-    }
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    height: 52px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--line);
+  }
 
-    .email-preview-container {
-        background: var(--bg-secondary);
-        border-radius: 12px;
-        max-width: 900px;
-        width: 90%;
-        padding: 2rem;
-        z-index: 10000;
-        position: relative;
-        overflow-y: auto;
-        max-height: 90vh;
-    }
+  .back {
+    display: none;
+    margin-right: auto;
+    margin-left: -8px;
+  }
 
-    .email-preview {
-        background: var(--bg-secondary);
-        border-radius: 12px;
-        border: 1px solid var(--border);
-        overflow: hidden;
-        z-index: 9999;
-    }
+  .delete:hover {
+    color: var(--danger);
+    border-color: var(--danger-line);
+  }
 
-    .email-preview-header {
-        padding: 2rem;
-        border-bottom: 1px solid var(--border);
-    }
+  .scroll {
+    flex: 1;
+    overflow-y: auto;
+  }
 
-    .email-preview-subject {
-        font-size: 1.75rem;
-        margin-bottom: 1rem;
-    }
+  .message {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 28px 32px 48px;
+  }
 
-    .email-meta {
-        display: flex;
-        gap: 2rem;
-        color: var(--text-secondary);
-        font-size: 0.9rem;
-        flex-wrap: wrap;
-    }
+  h1 {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
 
-    .email-preview-body {
-        flex: 1;
-        overflow-y: auto; /* ✅ only this scrolls */
-        max-height: 70vh; /* adjust to your liking */
-        padding: 1rem;
-        border-top: 1px solid var(--border);
-    }
+  .meta {
+    display: grid;
+    gap: 4px;
+    margin: 18px 0 24px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--line);
+    font-size: 13.5px;
+  }
 
-    .email-frame {
-        width: 100%;
-        height: 100%;
-        border: none;
-        pointer-events: auto;
+  .meta div {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+
+  dt {
+    color: var(--text-3);
+  }
+
+  dd {
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+
+  .alias {
+    margin-left: 8px;
+    padding: 1px 6px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+    color: var(--text-3);
+  }
+
+  .sheet {
+    background: #fff;
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  iframe {
+    width: 100%;
+    border: 0;
+  }
+
+  .idle {
+    flex: 1;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    font-size: 13.5px;
+    color: var(--text-3);
+  }
+
+  @media (max-width: 1180px) {
+    .back {
+      display: inline-grid;
     }
-    .recipient-alias { color: var(--text-secondary); margin-left: 0.35rem; }
+  }
+
+  @media (max-width: 760px) {
+    .message {
+      padding: 20px 16px 40px;
+    }
+  }
 </style>

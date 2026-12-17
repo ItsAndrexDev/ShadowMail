@@ -1,148 +1,135 @@
 <script>
-  import { showPage, API, showPopup, currentUser } from "../stores/page";
-  import { slots } from "../stores/page";
-  let email = "";
-  let password = "";
-  async function handleLogin() {
-    slots.set([]);
-    const emailMatch = email.match(
-      /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/,
-    );
-    if (!emailMatch) return showPopup("You must enter a valid email!");
+  import { post, readJson, user, go } from "../stores/page.js";
 
-    const res = await fetch(API + "/login", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ email, password }),
-      credentials: "include", // ✅ important
-    });
+  const EMAIL = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 
-    if (!res.ok) {
-      showPopup("Incorrect Credentials!");
+  let email = $state("");
+  let password = $state("");
+  let error = $state("");
+  let busy = $state(false);
+
+  async function submit(event) {
+    event.preventDefault();
+    error = "";
+    if (!EMAIL.test(email)) {
+      error = "Enter a valid email address.";
+      return;
+    }
+    if (!password) {
+      error = "Enter your password.";
       return;
     }
 
-    const loginData = await res.json();
-    currentUser.set(loginData.username);
-    showPopup("Successful Login!");
+    busy = true;
+    const res = await post("/login", { email, password });
+    busy = false;
 
-    // ✅ give browser a moment to apply Set-Cookie before new requests
-    await new Promise((r) => setTimeout(r, 300));
-    showPage("account");
+    if (!res) {
+      error = "Could not reach the server. Try again in a moment.";
+      return;
+    }
+    if (!res.ok) {
+      error = "That email and password don't match an account.";
+      return;
+    }
+
+    const data = await readJson(res);
+    user.set(data?.username ?? email.split("@")[0]);
+    go("account");
   }
 </script>
 
-<main>
-  <div id="login" class="page">
-    <div class="auth-container">
-      <div class="auth-box">
-        <h2>Welcome Back</h2>
-        <form on:submit|preventDefault>
-          <div class="form-group">
-            <label>Email Address</label>
-            <input
-              type="email"
-              id="login-email"
-              bind:value={email}
-              required
-              placeholder="your@email.com"
-            />
-          </div>
-          <div class="form-group">
-            <label>Password</label>
-            <input
-              type="password"
-              id="login-password"
-              bind:value={password}
-              required
-              placeholder="Enter your password"
-            />
-          </div>
-          <button
-            type="submit"
-            class="btn btn-primary"
-            style="width: 100%;"
-            on:click={() => handleLogin()}
-          >
-            Sign In
-          </button>
-        </form>
-        <div class="auth-switch">
-          Don't have an account?
-          <a on:click={() => showPage("register")}>Create one</a>
-        </div>
+<div class="auth">
+  <div class="panel">
+    <h1>Sign in</h1>
+    <p class="sub">Welcome back. Your addresses are where you left them.</p>
+
+    <form onsubmit={submit} novalidate>
+      <div class="field">
+        <label for="login-email">Email</label>
+        <input
+          id="login-email"
+          class="input"
+          type="email"
+          autocomplete="email"
+          bind:value={email}
+          aria-invalid={Boolean(error) && !EMAIL.test(email)}
+        />
       </div>
-    </div>
+
+      <div class="field">
+        <label for="login-password">Password</label>
+        <input
+          id="login-password"
+          class="input"
+          type="password"
+          autocomplete="current-password"
+          bind:value={password}
+        />
+      </div>
+
+      {#if error}
+        <p class="error" role="alert">{error}</p>
+      {/if}
+
+      <button class="btn btn-primary btn-lg btn-block" type="submit" disabled={busy}>
+        {busy ? "Signing in…" : "Sign in"}
+      </button>
+    </form>
+
+    <p class="switch">No account yet? <a href="#/register">Create one</a></p>
   </div>
-</main>
+</div>
 
 <style>
-  .auth-container {
-    min-height: calc(100vh - 70px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 2rem;
+  .auth {
+    flex: 1;
+    display: grid;
+    place-items: center;
+    padding: 64px 24px 96px;
   }
 
-  .auth-box {
-    background: var(--bg-secondary);
-    padding: 2.5rem;
-    border-radius: 16px;
+  .panel {
     width: 100%;
-    max-width: 400px;
-    border: 1px solid var(--border);
-    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+    max-width: 380px;
   }
 
-  .auth-box h2 {
-    margin-bottom: 2rem;
-    text-align: center;
-    font-size: 2rem;
+  h1 {
+    font-size: 26px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
   }
 
-  .form-group {
-    margin-bottom: 1.5rem;
+  .sub {
+    margin-top: 6px;
+    color: var(--text-2);
   }
 
-  .form-group label {
-    display: block;
-    margin-bottom: 0.5rem;
-    color: var(--text-secondary);
-    font-size: 0.9rem;
+  form {
+    display: grid;
+    gap: 18px;
+    margin-top: 32px;
   }
 
-  .form-group input {
-    width: 100%;
-    padding: 0.75rem;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    color: var(--text-primary);
-    font-size: 1rem;
-    transition: border-color 0.3s ease;
+  .error {
+    padding: 10px 12px;
+    border: 1px solid var(--danger-line);
+    border-radius: var(--radius);
+    background: #1b100f;
+    color: #f0a39c;
+    font-size: 13.5px;
   }
 
-  .form-group input:focus {
-    outline: none;
-    border-color: var(--accent);
+  .switch {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+    font-size: 14px;
+    color: var(--text-2);
   }
 
-  .auth-switch {
-    text-align: center;
-    margin-top: 1.5rem;
-    color: var(--text-secondary);
-  }
-
-  .auth-switch a {
-    color: var(--accent);
-    text-decoration: none;
-    cursor: pointer;
-  }
-
-  .auth-switch a:hover {
-    text-decoration: underline;
+  .switch a {
+    color: var(--text);
+    text-underline-offset: 3px;
   }
 </style>
